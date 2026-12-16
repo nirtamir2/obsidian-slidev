@@ -1,7 +1,24 @@
+import { parseDocument } from "yaml";
+
 export interface SlideRange {
   end: number;
   index: number;
   start: number;
+}
+
+export function slideNumberAtLine(markdown: string, line: number): number {
+  // Hidden ranges have no route. Stay on the preceding slide, or the first.
+  let slideNumber = 1;
+  for (const slide of parseSlideRanges(markdown)) {
+    if (slide.start > line) {
+      break;
+    }
+    slideNumber = slide.index + 1;
+    if (line <= slide.end) {
+      break;
+    }
+  }
+  return slideNumber;
 }
 
 export function parseSlideRanges(markdown: string): Array<SlideRange> {
@@ -10,6 +27,16 @@ export function parseSlideRanges(markdown: string): Array<SlideRange> {
   let start = 0;
   let inHtmlComment = false;
   let lineIndex = 0;
+
+  function addSlide(end: number) {
+    if (start === end) {
+      return;
+    }
+    if (!isHiddenSlide(lines.slice(start, end).join("\n"))) {
+      slides.push({ end, index: slides.length, start });
+    }
+    start = end + 1;
+  }
 
   while (lineIndex < lines.length) {
     const rawLine = lines[lineIndex] ?? "";
@@ -22,7 +49,7 @@ export function parseSlideRanges(markdown: string): Array<SlideRange> {
     }
 
     if (line.startsWith("---")) {
-      start = addSlide(slides, start, lineIndex);
+      addSlide(lineIndex);
       const frontmatterEnd = findFrontmatterEnd(lines, lineIndex, line);
       if (frontmatterEnd != null) {
         start = lineIndex;
@@ -43,22 +70,33 @@ export function parseSlideRanges(markdown: string): Array<SlideRange> {
   }
 
   if (start <= lines.length - 1) {
-    addSlide(slides, start, lines.length);
+    addSlide(lines.length);
   }
 
   return slides;
 }
 
-function addSlide(
-  slides: Array<SlideRange>,
-  start: number,
-  end: number,
-): number {
-  if (start === end) {
-    return start;
+function isHiddenSlide(raw: string): boolean {
+  // Match Slidev's two frontmatter forms and its truthy hide/disabled check.
+  const yaml =
+    /^---.*\n([\s\S]*?)---/.exec(raw)?.[1] ??
+    /^\s*```ya?ml([\s\S]*?)```/.exec(raw)?.[1];
+  if (yaml == null) {
+    return false;
   }
-  slides.push({ end, index: slides.length, start });
-  return end + 1;
+
+  try {
+    const data: unknown = parseDocument(yaml).toJSON();
+    return (
+      typeof data === "object" &&
+      data != null &&
+      (("hide" in data && Boolean(data.hide)) ||
+        ("disabled" in data && Boolean(data.disabled)))
+    );
+  } catch {
+    // Keep the editor usable while frontmatter is incomplete.
+    return false;
+  }
 }
 
 function findFrontmatterEnd(

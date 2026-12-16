@@ -8,7 +8,7 @@ import type { SlidevPluginSettings } from "./settings";
 import { DEFAULT_SETTINGS, normalizeSettings } from "./settings";
 import { SlidevSetupController } from "./setup/SlidevSetupController";
 import { SlidevSetupService } from "./setup/SlidevSetupService";
-import { parseSlideRanges } from "./slides/slideRanges";
+import { parseSlideRanges, slideNumberAtLine } from "./slides/slideRanges";
 import "./styles.css";
 import { getVaultPath } from "./utils/getVaultPath";
 import {
@@ -128,7 +128,7 @@ export class SlidevPlugin extends Plugin {
       const resolvedSlideRanges = await getSlideRanges(file);
       const nextSlide = resolvedSlideRanges.find(
         (slide) =>
-          slide.index > 0 &&
+          slide.start > 0 &&
           (slide.start === section.lineStart ||
             slide.start === section.lineStart + 1),
       );
@@ -154,13 +154,9 @@ export class SlidevPlugin extends Plugin {
     }
 
     const cursor = view.editor.getCursor();
-    const slideRanges = parseSlideRanges(view.editor.getValue());
-    const currentSlide = slideRanges.find(
-      (slide) => slide.start <= cursor.line && slide.end >= cursor.line,
+    this.updateOpenViewsSlide(
+      slideNumberAtLine(view.editor.getValue(), cursor.line),
     );
-    const slideIndex = currentSlide == null ? 1 : currentSlide.index + 1;
-
-    this.updateOpenViewsSlide(slideIndex);
   }
 
   private updateOpenViewsSlide(slideNumber: number) {
