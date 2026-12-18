@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Local custom themes referenced from a vault note keep their note-relative
+  paths when the note is previewed through the project-local Slidev wrapper.
+
 ## 0.2.0 - 2026-07-19
 
 ### Added

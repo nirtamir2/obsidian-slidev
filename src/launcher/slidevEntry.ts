@@ -75,6 +75,10 @@ async function createWrapperContent(
 ) {
   const source = await readFile(entryPath, "utf8");
   const headmatter = parseHeadmatter(source);
+  headmatter["theme"] = rebaseLocalThemePath(
+    headmatter["theme"],
+    path.dirname(entryPath),
+  );
   const existingAddons = normalizeAddons(headmatter["addons"]);
   headmatter["addons"] = [...existingAddons, bridgeAddonPath];
   headmatter["disabled"] = true;
@@ -90,6 +94,30 @@ async function createWrapperContent(
     "---",
     "",
   ].join("\n");
+}
+
+function rebaseLocalThemePath(theme: unknown, sourceDirectory: string) {
+  if (typeof theme !== "string" || theme.length === 0) {
+    return theme;
+  }
+
+  if (path.isAbsolute(theme)) {
+    return toPortablePath(theme);
+  }
+
+  let localThemePath: string | null = null;
+  if (theme.startsWith("@/")) {
+    localThemePath = theme.slice(2);
+  } else if (
+    theme.startsWith(".") ||
+    (!theme.startsWith("@") && theme.includes("/"))
+  ) {
+    localThemePath = theme;
+  }
+
+  return localThemePath == null
+    ? theme
+    : toPortablePath(path.resolve(sourceDirectory, localThemePath));
 }
 
 function createBridgeViteConfig(sourceRoot: string) {
