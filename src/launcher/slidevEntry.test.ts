@@ -40,7 +40,7 @@ describe("prepareSlidevLaunch", () => {
     await mkdir(path.dirname(entryPath), { recursive: true });
     await writeFile(
       entryPath,
-      "---\ntheme: seriph\ntitle: External deck\nlayout: cover\ndisabled: false\naddons:\n  - slidev-addon-existing\n---\n\n# One\n\n---\ntransition: fade-out\n---\n\n# Two\n",
+      "---\ntheme: '@acme/slidev-theme-brand'\ntitle: External deck\nlayout: cover\ndisabled: false\naddons:\n  - slidev-addon-existing\n---\n\n# One\n\n---\ntransition: fade-out\n---\n\n# Two\n",
     );
 
     const spec: SlidevLaunchSpec = {
@@ -70,7 +70,7 @@ describe("prepareSlidevLaunch", () => {
     const wrapperContent = await readFile(prepared.spec.entryPath, "utf8");
     const [headmatter, importer] = parseWrapperFrontmatter(wrapperContent);
     expect(headmatter).toMatchObject({
-      theme: "seriph",
+      theme: "@acme/slidev-theme-brand",
       title: "External deck",
       layout: "cover",
       disabled: true,
@@ -130,6 +130,48 @@ describe("prepareSlidevLaunch", () => {
     expect(importer).toEqual({ src: path.relative(projectPath, entryPath) });
     await prepared.cleanup();
   });
+
+  it.each([
+    { syntax: "dot-relative", theme: "./theme" },
+    { syntax: "root-relative", theme: "@/theme" },
+  ])(
+    "keeps a $syntax custom theme anchored to the source deck",
+    async ({ theme }) => {
+      const projectPath = path.join(testRoot, "project");
+      const entryPath = path.join(testRoot, "vault", "slides.md");
+      const cliPath = path.join(projectPath, "slidev.mjs");
+      await mkdir(projectPath, { recursive: true });
+      await mkdir(path.dirname(entryPath), { recursive: true });
+      await writeFile(
+        entryPath,
+        `---\ntheme: ${JSON.stringify(theme)}\n---\n\n# One\n`,
+      );
+
+      const prepared = await prepareSlidevLaunch({
+        executable: process.execPath,
+        args: [cliPath, entryPath, "--port", "3030"],
+        cwd: projectPath,
+        cliPath,
+        entryPath,
+        nodeVersion: process.version,
+        port: 3030,
+      });
+
+      const [headmatter] = parseWrapperFrontmatter(
+        await readFile(prepared.spec.entryPath, "utf8"),
+      );
+      const wrapperTheme = headmatter?.["theme"];
+      expect(wrapperTheme).toEqual(expect.any(String));
+      if (typeof wrapperTheme !== "string") {
+        throw new TypeError("Expected the wrapper theme to be a path");
+      }
+      expect(
+        path.resolve(path.dirname(prepared.spec.entryPath), wrapperTheme),
+      ).toBe(path.resolve(path.dirname(entryPath), "theme"));
+
+      await prepared.cleanup();
+    },
+  );
 
   it("does not treat a blank-padded leading separator as headmatter", async () => {
     const projectPath = path.join(testRoot, "project");
